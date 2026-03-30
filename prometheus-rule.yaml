@@ -40,21 +40,33 @@ spec:
               } == 1
             )
 
-        - record: 'ns:pg_tx_5m'
-          expr: |
-            sum by (namespace) (
-              increase(pg_stat_database_xact_commit{
-                namespace!~"openshift.*|kube.*|default"
-              }[5m])
-              +
-              increase(pg_stat_database_xact_rollback{
-                namespace!~"openshift.*|kube.*|default"
-              }[5m])
-            )
-
-    - name: ns-idle-daily-evaluations
+    - name: ns-idle-evaluations
       interval: 5m
       rules:
+        - record: 'ns:cpu_idle_1h'
+          expr: |
+            max_over_time(ns:cpu_rate:sum5m[1h]) < bool 0.01
+
+        - record: 'ns:net_idle_1h'
+          expr: |
+            max_over_time(ns:net_rate:sum5m[1h]) < bool 1024
+
+        - record: 'ns:is_idle_platform_1h'
+          expr: |
+            ns:cpu_idle_1h * on(namespace) ns:net_idle_1h
+
+        - record: 'ns:cpu_idle_6h'
+          expr: |
+            max_over_time(ns:cpu_rate:sum5m[6h]) < bool 0.01
+
+        - record: 'ns:net_idle_6h'
+          expr: |
+            max_over_time(ns:net_rate:sum5m[6h]) < bool 1024
+
+        - record: 'ns:is_idle_platform_6h'
+          expr: |
+            ns:cpu_idle_6h * on(namespace) ns:net_idle_6h
+
         - record: 'ns:cpu_idle_1d'
           expr: |
             max_over_time(ns:cpu_rate:sum5m[1d]) < bool 0.01
@@ -63,10 +75,6 @@ spec:
           expr: |
             max_over_time(ns:net_rate:sum5m[1d]) < bool 1024
 
-        - record: 'ns:pods_idle'
+        - record: 'ns:is_idle_platform_1d'
           expr: |
-            ns:running_pods <= bool 1
-
-        - record: 'ns:pg_idle_1d'
-          expr: |
-            max_over_time(ns:pg_tx_5m[1d]) < bool 5
+            ns:cpu_idle_1d * on(namespace) ns:net_idle_1d
