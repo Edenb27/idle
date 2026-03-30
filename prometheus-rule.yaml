@@ -1,0 +1,72 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fleet-idle-namespaces
+  namespace: openshift-monitoring
+spec:
+  groups:
+    - name: ns-idle-5m-aggregations
+      interval: 5m
+      rules:
+        - record: 'ns:cpu_rate:sum5m'
+          expr: |
+            sum by (namespace) (
+              rate(container_cpu_usage_seconds_total{
+                namespace!~"openshift.*|kube.*|default",
+                container!="POD",
+                container!="",
+                image!=""
+              }[5m])
+            )
+
+        - record: 'ns:net_rate:sum5m'
+          expr: |
+            sum by (namespace) (
+              rate(container_network_receive_bytes_total{
+                namespace!~"openshift.*|kube.*|default"
+              }[5m])
+              +
+              rate(container_network_transmit_bytes_total{
+                namespace!~"openshift.*|kube.*|default"
+              }[5m])
+            )
+
+        - record: 'ns:running_pods'
+          expr: |
+            count by (namespace) (
+              kube_pod_status_phase{
+                namespace!~"openshift.*|kube.*|default",
+                phase="Running"
+              } == 1
+            )
+
+        - record: 'ns:pg_tx_5m'
+          expr: |
+            sum by (namespace) (
+              increase(pg_stat_database_xact_commit{
+                namespace!~"openshift.*|kube.*|default"
+              }[5m])
+              +
+              increase(pg_stat_database_xact_rollback{
+                namespace!~"openshift.*|kube.*|default"
+              }[5m])
+            )
+
+    - name: ns-idle-daily-evaluations
+      interval: 5m
+      rules:
+        - record: 'ns:cpu_idle_1d'
+          expr: |
+            max_over_time(ns:cpu_rate:sum5m[1d]) < bool 0.01
+
+        - record: 'ns:net_idle_1d'
+          expr: |
+            max_over_time(ns:net_rate:sum5m[1d]) < bool 1024
+
+        - record: 'ns:pods_idle'
+          expr: |
+            ns:running_pods <= bool 1
+
+        - record: 'ns:pg_idle_1d'
+          expr: |
+            max_over_time(ns:pg_tx_5m[1d]) < bool 5
